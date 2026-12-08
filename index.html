@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexo · Oráculo de la Grieta</title>
+<style>
+  *{box-sizing:border-box;margin:0}
+  body{font-family:system-ui,sans-serif;color:#f0e6d2;height:100dvh;display:flex;justify-content:center;
+    background:radial-gradient(circle at 50% -10%,#0a3b4a,#010a13 60%)}
+  main{width:min(820px,100%);display:flex;flex-direction:column;padding:16px;gap:12px;min-height:0}
+  header{text-align:center;border-bottom:1px solid #785a28;padding-bottom:12px}
+  h1{font-family:Georgia,serif;color:#c8aa6e;letter-spacing:3px;text-transform:uppercase;font-size:clamp(1.2rem,4vw,1.8rem)}
+  header p{color:#0ac8b9;font-size:.9rem}
+  #chat{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;min-height:0}
+  .msg{max-width:85%;padding:11px 14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #1e4b57;background:#091f2b;border-radius:4px}
+  .user{align-self:flex-end;border-color:#785a28;background:#1e2328}
+  .error{border-color:#c0392b}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  button{cursor:pointer;background:#1e2328;color:#c8aa6e;border:1px solid #785a28;border-radius:3px;padding:9px 13px;font:inherit}
+  button:hover{border-color:#f0e6d2}
+  button:disabled{opacity:.5;cursor:wait}
+  .chips button{font-size:.85rem}
+  form{display:flex;gap:8px}
+  input{flex:1;min-width:0;background:#010a13;color:#f0e6d2;border:1px solid #785a28;border-radius:3px;padding:12px;font:inherit}
+  input:focus{outline:2px solid #0ac8b9}
+  footer{font-size:.68rem;color:#7e7a70;text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Oráculo de la Grieta</h1><p>Nexo, tu agente de League of Legends</p></header>
+  <div id="chat" aria-live="polite"></div>
+  <div class="chips">
+    <button type="button">¿Cómo juego Ahri en mid?</button>
+    <button type="button">Campeones fáciles para empezar</button>
+    <button type="button">¿Cómo mejoro mi farmeo?</button>
+    <button type="button">Cuéntame el lore de Jinx</button>
+  </div>
+  <form>
+    <input id="entrada" maxlength="600" placeholder="Pregúntale a Nexo..." aria-label="Tu pregunta" autocomplete="off">
+    <button id="enviar">Enviar</button>
+  </form>
+  <footer>Proyecto de fan, no avalado por Riot Games. League of Legends y Riot Games son marcas de Riot Games, Inc. Nexo puede equivocarse.</footer>
+</main>
+<script>
+const chat = document.querySelector('#chat');
+const entrada = document.querySelector('#entrada');
+const enviar = document.querySelector('#enviar');
+const historial = [];
+let ocupado = false;
+
+function pintar(texto, clase) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + clase;
+  div.textContent = texto.replace(/\*\*(.*?)\*\*/g, '$1').replace(/^#+\s*/gm, '').replace(/^\s*\*\s+/gm, '• ');
+  chat.append(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+
+async function preguntar(texto) {
+  if (ocupado || !texto.trim()) return;
+  ocupado = enviar.disabled = true;
+  entrada.value = '';
+  pintar(texto, 'user');
+  historial.push({ rol: 'user', texto });
+  const espera = pintar('Nexo está consultando la Grieta...', 'nexo');
+  try {
+    const r = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mensajes: historial.slice(-9) })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.respuesta) throw new Error(data.error || 'El servidor no respondió. ¿Ya está desplegado en Vercel?');
+    espera.remove();
+    pintar(data.respuesta, 'nexo');
+    historial.push({ rol: 'nexo', texto: data.respuesta });
+  } catch (e) {
+    espera.remove();
+    pintar(e.message, 'error');
+    historial.pop();
+    entrada.value = texto;
+  }
+  ocupado = enviar.disabled = false;
+  entrada.focus();
+}
+
+document.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); preguntar(entrada.value); });
+document.querySelectorAll('.chips button').forEach((b) => b.addEventListener('click', () => preguntar(b.textContent)));
+pintar('¡Invocador! Soy Nexo. Pregúntame sobre campeones, builds, estrategia o lore.', 'nexo');
+</script>
+</body>
+</html>
